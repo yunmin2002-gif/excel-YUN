@@ -46,6 +46,11 @@ footer{color:var(--sub);padding:48px 0 32px;font-size:.9rem}
 <div class="card"><b>2. 정리하기</b><p>동을 구분하고 공종별로 묶은 뒤, 내역서에서 재료비·노무비·경비를 찾아 붙여요.</p></div>
 <div class="card"><b>3. 확인하고 받기</b><p>행 수와 합계를 확인하고 내려받아요. 맞지 않는 행은 ‘확인할 점’에 표시돼요.</p></div>
 </div>
+<h2>정확성도 함께 점검해요</h2>
+<div class="grid">
+<div class="card"><b>오타·불일치 검사</b><p>비슷한 품명, 혼자 다른 단위와 단가, 수량 차이를 찾아요.</p></div>
+<div class="card"><b>랜덤포레스트 분류 점검</b><p>품명·규격·공종으로 분류를 예측해 엑셀과 크게 다른 품목을 알려줘요. 일치율은 오류가 없다는 뜻이 아니에요.</p></div>
+</div>
 <h2>분류 순서</h2>
 <div class="tags"><span>배관공사 (매입·노출)</span><span>배선공사 (세대입선·세대간선)</span><span>트레이공사</span><span>함공사</span><span>기구공사</span><span>기타공사</span><span>홈넷</span></div>
 <h2>알아두세요</h2>
@@ -186,7 +191,88 @@ async function styled(ExcelJS, buf, data) {
     make('통합_' + kind, kind, list);
     for (const d of data.dongs) make(d + '_' + kind, kind, list.filter(x => x.dong === d));
   }
+  if (data.review) {
+    const ws = out.addWorksheet('검토');
+    ws.addRow(['동', '원본 행', '종류', '명칭', '규격', '내용']);
+    ws.getRow(1).font = { bold: true };
+    data.review.found.forEach(r => ws.addRow(r));
+    [8, 9, 14, 36, 36, 50].forEach((w, i) => ws.getColumn(i + 1).width = w);
+  }
   return out.xlsx.writeBuffer();
+}
+// 오타·불일치 검사와 랜덤포레스트 분류 점검
+function review(data) {
+  const rows = data.qty, found = [];
+  const add = (x, kind, msg) => found.push([x.dong, x.row, kind, x.title, x.spec, msg]);
+  const tally = list => list.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map());
+  const top = list => [...tally(list)].sort((a, b) => b[1] - a[1])[0][0];
+  const dist = (a, b) => {
+    let p = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i];
+      for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1]));
+      p = c;
+    }
+    return p[b.length];
+  };
+  const names = tally(rows.map(x => x.title));
+  for (const [name, n] of names) {
+    if (n > 2 || name.length < 4) continue;
+    const like = [...names].find(([o, m]) => m >= 5 && o !== name && o.replace(/\d/g, '') !== name.replace(/\d/g, '') && dist(o, name) === 1);
+    if (like) rows.filter(x => x.title === name).forEach(x => add(x, '오타 의심', `"${like[0]}"의 오타인지 확인`));
+  }
+  const same = new Map();
+  for (const x of rows) { const k = [x.title, x.spec, x.part].join('|'); if (!same.has(k)) same.set(k, []); same.get(k).push(x); }
+  for (const l of same.values()) {
+    if (l.length < 3) continue;
+    const unit = top(l.map(x => x.unit));
+    const price = x => x.money[3] === '' || !x.qty ? null : x.money[3] / x.qty;
+    const ps = l.map(price).filter(v => v !== null).sort((a, b) => a - b), mid = ps[ps.length >> 1];
+    for (const x of l) {
+      if (x.unit !== unit) add(x, '단위 불일치', `보통 "${unit}"인데 "${x.unit}"`);
+      const p = price(x);
+      if (p !== null && mid > 0 && Math.abs(p / mid - 1) > 0.05) add(x, '단가 차이', `보통 ${Math.round(mid)}원, 이 행 ${Math.round(p)}원`);
+    }
+  }
+  for (const x of rows) if (x.notes.length) add(x, '검산', x.notes.join(', '));
+
+  // 랜덤포레스트: 품명·규격·공종의 글자 조각으로 묶음을 예측
+  let seed = 42;
+  const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const grams = s => { const t = s.replace(/\s/g, ''); return Array.from({ length: Math.max(t.length - 1, 0) }, (_, i) => t.slice(i, i + 2)); };
+  const items = [...same.values()].map(l => ({ x: l[0], y: l[0].group, f: new Set([...grams(l[0].title), ...grams(l[0].spec), '공종:' + l[0].part, '단위:' + l[0].unit]) }));
+  const gini = l => 1 - [...tally(l.map(i => i.y)).values()].reduce((s, n) => s + (n / l.length) ** 2, 0);
+  function tree(l, feats, depth) {
+    if (depth > 14 || l.length < 2 || gini(l) === 0) return { y: top(l.map(i => i.y)) };
+    let best = null;
+    for (let t = 0; t < Math.ceil(Math.sqrt(feats.length)) * 3; t++) {
+      const k = feats[Math.floor(rand() * feats.length)];
+      const a = l.filter(i => i.f.has(k)), b = l.filter(i => !i.f.has(k));
+      if (!a.length || !b.length) continue;
+      const score = (a.length * gini(a) + b.length * gini(b)) / l.length;
+      if (!best || score < best.score) best = { score, k, a, b };
+    }
+    return best ? { k: best.k, a: tree(best.a, feats, depth + 1), b: tree(best.b, feats, depth + 1) } : { y: top(l.map(i => i.y)) };
+  }
+  const run = (node, f) => node.y ?? run(f.has(node.k) ? node.a : node.b, f);
+  // 5겹 교차검증: 같은 품명은 학습과 시험에 동시에 들어가지 않음
+  const titles = [...new Set(items.map(i => i.x.title))].sort(() => rand() - 0.5);
+  const fold = new Map(titles.map((t, i) => [t, i % 5]));
+  let right = 0, tested = 0;
+  for (let k = 0; k < 5; k++) {
+    const train = items.filter(i => fold.get(i.x.title) !== k), test = items.filter(i => fold.get(i.x.title) === k);
+    if (!train.length || !test.length) continue;
+    const feats = [...new Set(train.flatMap(i => [...i.f]))];
+    const forest = Array.from({ length: 60 }, () => tree(train.map(() => train[Math.floor(rand() * train.length)]), feats, 0));
+    for (const i of test) {
+      const votes = forest.map(t => run(t, i.f)), pred = top(votes), conf = votes.filter(v => v === pred).length / votes.length;
+      tested++;
+      if (pred === i.y) right++;
+      else if (conf >= 0.6) add(i.x, '분류 점검', `현재 ${i.y}, 모델은 ${pred} (${Math.round(conf * 100)}% 득표)`);
+    }
+  }
+  const major = items.length ? tally(items.map(i => i.y)).get(top(items.map(i => i.y))) / items.length : 0;
+  return { found, accuracy: tested ? right / tested : 0, baseline: major, tested };
 }
 const $ = id => document.getElementById(id);
 let result = null, name = '';
@@ -204,11 +290,12 @@ $('run').onclick = async () => {
     const data = organize(XLSX, XLSX.read(buf), $('home').value === 'all');
     const s = data.stats;
     if (!s.qtyRows) throw new Error('분류할 행이 없어요. 동 이름 양식을 확인해 주세요.');
+    data.review = review(data);
     result = await styled(ExcelJS, buf, data);
     name = f.name.replace(/\.xlsx$/i, '') + '_정리본.xlsx';
     $('save').disabled = false;
     const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
-    $('msg').textContent = `완료: ${s.dongs}개 동, 물량 ${s.qtyRows}행, 금액 ${s.amtRows}행\n산출금액 합계 ${won(s.amtTotal)}\n재료비+노무비+경비 ${won(s.priced)}\n확인할 행 ${s.check}개`;
+    $('msg').textContent = `완료: ${s.dongs}개 동, 물량 ${s.qtyRows}행, 금액 ${s.amtRows}행\n산출금액 합계 ${won(s.amtTotal)}\n재료비+노무비+경비 ${won(s.priced)}\n검산할 행 ${s.check}개\n검토 항목 ${data.review.found.length}건 (검토 시트)\n분류 모델 일치율 ${Math.round(data.review.accuracy * 100)}% (품목 ${data.review.tested}개, 가장 많은 분류로만 찍으면 ${Math.round(data.review.baseline * 100)}%)`;
   } catch (e) { $('msg').textContent = '정리하지 못했어요: ' + e.message; }
   $('run').disabled = false;
 };
