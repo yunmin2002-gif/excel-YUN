@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공사 내역 분류기</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f4;--card:#fff;--ink:#1b2733;--main:#1d5fa7}
+@media(prefers-color-scheme:dark){:root{--bg:#121a22;--card:#1c2732;--ink:#e8edf2;--main:#78b4f0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 system-ui,"Malgun Gothic",sans-serif}
+main{max-width:560px;margin:auto;padding:28px 16px}
+section{background:var(--card);border-radius:12px;padding:20px;display:grid;gap:14px}
+h1{font-size:1.6rem}
+button,select,input{font:inherit;max-width:100%}
+button{padding:14px;border:0;border-radius:8px;background:var(--main);color:var(--card);font-weight:700;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#msg{white-space:pre-line}
+</style>
+</head>
+<body>
+<main>
+<h1>공사 내역 분류기</h1>
+<section>
+<label>엑셀 파일<br><input id="file" type="file" accept=".xlsx"></label>
+<label>홈넷 범위<br><select id="home"><option value="">소프트웨어 및 장비만</option><option value="all">공종이 홈넷인 행 전체</option></select></label>
+<button id="run">정리하기</button>
+<div id="msg" role="status">파일은 이 컴퓨터 안에서만 처리되고 어디에도 전송되지 않아요.</div>
+<button id="save" disabled>정리본 내려받기</button>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+function organize(XLSX, wb, homeAll) {
+  const G = ['배관공사','배선공사','트레이공사','함공사','기구공사','기타공사','홈넷'];
+  const str = v => String(v ?? '').trim(), tight = v => str(v).replace(/\s/g, '');
+  const num = v => Number(v) || 0;
+  const sheet = n => {
+    if (!wb.Sheets[n]) throw new Error('"' + n + '" 시트가 없어요.');
+    return XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
+  };
+  function classify(a, b, c) {
+    if (a.startsWith('소프트웨어') || (homeAll && c === '홈넷')) return ['홈넷', a.startsWith('소프트웨어') ? '소프트웨어 및 장비' : b];
+    if (b === '세대입선') return ['배선공사', '세대입선'];
+    if (['층 간선', '간선공사', '접지공사'].includes(b)) return ['배선공사', '세대간선'];
+    if (a === '배관공사') return ['배관공사', b];
+    if (b.includes('TRAY') || a === 'TRAY공사') return ['트레이공사', b];
+    if (b === '함공사' || a === '함공사') return ['함공사', b];
+    if (a.startsWith('기구')) return ['기구공사', b];
+    return ['기타공사', b];
+  }
+  function items(name) {
+    const R = sheet(name);
+    const head = R.slice(0, 6).find(r => r.some(v => tight(v) === '합계'));
+    const floorHead = R.slice(0, 6).find(r => str(r[7]) === 'B2');
+    if (!head || !floorHead) throw new Error(name + ': 층/합계 제목 줄을 찾지 못했어요.');
+    const total = head.findIndex(v => tight(v) === '합계');
+    let dong = null; const out = [];
+    for (const r of R) {
+      const m = str(r[4]).match(/^(\d{3}동)\(/);
+      if (m) { dong = m[1]; continue; }
+      const title = str(r[3]);
+      if (!dong || !title || /^\d{3}동$/.test(title) || tight(title) === '소계' || tight(r[2]) === '소계') continue;
+      const [group, sub] = classify(str(r[0]), str(r[1]), str(r[2]));
+      out.push({ dong, group, sub, part: str(r[2]), title, spec: str(r[4]), unit: str(r[6]), qty: num(r[5]),
+        floors: r.slice(7, total), total: num(r[total]), code: str(r[total + 1]) });
+    }
+    return { out, floors: floorHead.slice(7, total).map(str) };
+  }
+  // 내역서: 동별 재료비·노무비·경비(계약금액)
+  const price = {}; let dong = null;
+  for (const r of sheet('내역서')) {
+    const level = num(r[17]);
+    if (level && level <= 4) { const m = str(r[0]).match(/^(\d{3}동)\(/); dong = m ? m[1] : null; continue; }
+    if (dong && str(r[15])) (price[dong + '|' + str(r[15])] ||= []).push({ qty: num(r[2]), m: num(r[11]), l: num(r[12]), e: num(r[13]) });
+  }
+  const qty = items('아파트(산출물량)'), amt = items('아파트(산출금액)');
+  const attach = list => {
+    const pool = Object.fromEntries(Object.entries(price).map(([k, v]) => [k, v.slice()]));
+    const set = (x, p) => { x.money = [p.m, p.l, p.e, p.m + p.l + p.e]; };
+    const rest = [];
+    for (const x of list) { // 1차: 코드와 수량이 모두 같은 행
+      x.notes = Math.abs(x.qty - x.total) > 0.05 && list === qty.out ? ['수량≠층별합계'] : [];
+      const c = pool[x.dong + '|' + x.code] || [];
+      const i = c.findIndex(p => Math.abs(p.qty - x.qty) < 0.05);
+      if (i < 0) rest.push(x); else set(x, c.splice(i, 1)[0]);
+    }
+    for (const x of rest) { // 2차: 코드만 같은 행은 표시해서 연결
+      const p = (pool[x.dong + '|' + x.code] || []).shift();
+      if (p) { set(x, p); x.notes.push('내역서 수량 ' + Math.round(p.qty * 100) / 100); }
+      else { x.money = ['', '', '', '']; x.notes.push('내역서에 없음'); }
+    }
+  };
+  attach(qty.out); attach(amt.out);
+  const order = l => l.slice().sort((a, b) => a.dong.localeCompare(b.dong) || G.indexOf(a.group) - G.indexOf(b.group) || a.sub.localeCompare(b.sub, 'ko'));
+  const out = XLSX.utils.book_new();
+  const add = (name, rows) => {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = rows[0].map((h, i) => ({ wch: i === 4 || i === 5 ? 34 : 11 }));
+    for (const k in ws) if (k[0] !== '!' && typeof ws[k].v === 'number') ws[k].z = '#,##0.##';
+    ws['!autofilter'] = { ref: ws['!ref'] };
+    XLSX.utils.book_append_sheet(out, ws, name);
+  };
+  const H = ['동', '묶음', '세부', '공종', '명칭', '규격', '단위', '수량', '재료비', '노무비', '경비', '계(재+노+경)', '확인할 점'];
+  const row = x => [x.dong, x.group, x.sub, x.part, x.title, x.spec, x.unit, x.qty, ...x.money, x.notes.join(', ')];
+  const sum = (l, f) => l.reduce((s, x) => s + num(f(x)), 0);
+  const dongs = [...new Set(qty.out.map(x => x.dong))];
+  add('요약', [['동', '묶음', '행 수', '재료비', '노무비', '경비', '계'], ...dongs.flatMap(d => G.map(g => {
+    const l = qty.out.filter(x => x.dong === d && x.group === g);
+    return [d, g, l.length, ...[0, 1, 2, 3].map(i => sum(l, x => x.money[i]))];
+  }))]);
+  add('통합_물량', [[...H, ...qty.floors, '층별합계'], ...order(qty.out).map(x => [...row(x), ...x.floors, x.total])]);
+  add('통합_금액', [[...H, ...amt.floors, '산출금액 합계'], ...order(amt.out).map(x => [...row(x), ...x.floors, x.total])]);
+  for (const d of dongs) add(d, [[...H, ...qty.floors, '층별합계'], ...order(qty.out.filter(x => x.dong === d)).map(x => [...row(x), ...x.floors, x.total])]);
+  return { out, stats: { dongs: dongs.length, qtyRows: qty.out.length, amtRows: amt.out.length, check: qty.out.filter(x => x.notes.length).length,
+    amtTotal: sum(amt.out, x => x.total), priced: sum(qty.out, x => x.money[3]),
+    groups: G.map(g => g + ' ' + qty.out.filter(x => x.group === g).length) } };
+}
+
+const $ = id => document.getElementById(id);
+let result = null, name = '';
+const reset = () => { result = null; $('save').disabled = true; };
+$('file').onchange = $('home').onchange = reset;
+$('run').onclick = async () => {
+  reset();
+  const f = $('file').files[0];
+  if (!f) return $('msg').textContent = '엑셀 파일을 먼저 골라 주세요.';
+  $('msg').textContent = '정리하는 중이에요…';
+  try {
+    const r = organize(XLSX, XLSX.read(await f.arrayBuffer()), $('home').value === 'all');
+    const s = r.stats;
+    if (!s.qtyRows) throw new Error('분류할 행이 없어요. 동 이름 양식을 확인해 주세요.');
+    result = r.out; name = f.name.replace(/\.xlsx$/i, '') + '_정리본.xlsx';
+    $('save').disabled = false;
+    const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
+    $('msg').textContent = `완료: ${s.dongs}개 동\n물량 ${s.qtyRows}행, 금액 ${s.amtRows}행\n${s.groups.join(', ')}\n산출금액 합계 ${won(s.amtTotal)}\n재료비+노무비+경비 ${won(s.priced)}\n확인할 행 ${s.check}개 ('확인할 점' 열을 봐 주세요)`;
+  } catch (e) { $('msg').textContent = '정리하지 못했어요: ' + e.message; }
+};
+$('save').onclick = () => XLSX.writeFile(result, name);
+</script>
+</body>
+</html>
