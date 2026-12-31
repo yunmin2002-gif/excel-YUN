@@ -4,34 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>착착 | 공사 내역 분류기</title>
-<style>:root{color-scheme:light dark;--bg:#f5f7fb;--card:#fff;--ink:#0f1b33;--sub:#566381;--main:#2f55e6;--on:#fff;--line:#dbe2f0;--hi:#c6f36b}
-@media(prefers-color-scheme:dark){:root{--bg:#0c1222;--card:#151e35;--ink:#eef2ff;--sub:#a4b0cf;--main:#8aa2ff;--on:#0c1222;--line:#2a375a}}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "Pretendard",system-ui,"Malgun Gothic",sans-serif;word-break:keep-all}
-.wrap{max-width:1040px;margin:auto;padding:0 20px}
-nav{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
-nav b{font-size:1.35rem}a{color:var(--main);font-weight:700;text-decoration:none}
-.hero{display:grid;gap:32px;padding:32px 0 56px;align-items:center}
-h1{font-size:clamp(2rem,6vw,3.3rem);line-height:1.2;letter-spacing:-.03em;margin:0 0 14px}
-h2{font-size:1.6rem;margin:48px 0 16px}p{margin:0 0 14px;color:var(--sub)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+<style>:root{color-scheme:light dark;--bg:#eef6f3;--card:#fff;--ink:#14303a;--sub:#4d6670;--main:#08795f;--on:#fff;--line:#d3e2dd;--mark:#fbe7a6}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1b1f;--card:#16282e;--ink:#eaf4f1;--sub:#a3bcb6;--main:#4cc9a6;--on:#08201a;--line:#2b444a;--mark:#5c4d14}}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Pretendard",system-ui,"Malgun Gothic",sans-serif;word-break:keep-all}
+.wrap,.in{max-width:1120px;margin:auto;padding:0 24px}
+.bar{background:var(--card);border-bottom:1px solid var(--line)}
+nav{display:flex;justify-content:space-between;align-items:center;height:72px}
+nav b{display:flex;align-items:center;gap:10px;font-size:1.4rem;letter-spacing:-.03em}nav div{display:flex;gap:28px}
+a{color:var(--ink);font-weight:600;text-decoration:none}.ic{width:32px;height:32px}
+.hero{display:grid;gap:48px;padding:56px 0;align-items:start}
+h1{font-size:clamp(2.3rem,6vw,4rem);line-height:1.18;letter-spacing:-.05em;margin:0 0 20px}h1 span{color:var(--main);display:block}
+h2{font-size:1.7rem;letter-spacing:-.03em;margin:40px 0 16px}p{margin:0 0 14px;color:var(--sub)}
+.lead{font-size:1.3rem;font-weight:700;color:var(--ink)}
+.item{border-top:1px solid var(--line);padding:22px 0}.item b{background:linear-gradient(transparent 55%,var(--mark) 0)}.item h3{margin:6px 0;font-size:1.3rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:28px}
 .tool{display:grid;gap:14px}
-input,select,button{font:inherit;max-width:100%}
-button{padding:14px;border:0;border-radius:10px;background:var(--main);color:var(--on);font-weight:800;cursor:pointer}
+input,select,button{font:inherit;max-width:100%}select{width:100%;padding:10px}
+button{padding:15px 24px;border:1px solid var(--main);border-radius:5px;background:var(--main);color:var(--on);font-weight:800;cursor:pointer}
 button:disabled{opacity:.35;cursor:default}
+#file{width:100%;border:2px dashed var(--line);border-radius:6px;padding:22px 12px}
 #msg{white-space:pre-line;margin:0}
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
-.tags{display:flex;flex-wrap:wrap;gap:8px}.tags span{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 14px}
-svg{width:100%;height:auto;margin-top:20px}
-footer{color:var(--sub);padding:48px 0 32px;font-size:.9rem}
-@media(min-width:800px){.hero{grid-template-columns:1.15fr 1fr}}</style>
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.tags{display:flex;flex-wrap:wrap;gap:8px}.tags span{border:1px solid var(--line);background:var(--card);border-radius:4px;padding:6px 14px}
+.tabs{display:flex;gap:28px;border-bottom:1px solid var(--line)}.tabs button{background:none;color:var(--sub);border:0;border-bottom:3px solid transparent;border-radius:0;padding:16px 0}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--main)}
+.big{font-size:2.6rem;font-weight:800;display:block}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.9rem}td,th{border-bottom:1px solid var(--line);padding:9px;text-align:left}
+.scroll{overflow:auto;max-height:480px}
+.mock{padding:0;overflow:hidden;box-shadow:0 24px 60px #0b3b3022}.mock header{background:#127a4b;color:#fff;padding:10px 18px;font-weight:700}
+.mock td{padding:11px 16px}.mock td:first-child{color:var(--main);font-weight:700}
+footer{color:var(--sub);padding:56px 0 32px;font-size:.9rem}
+@media(min-width:860px){.hero{grid-template-columns:1.15fr 1fr}}
+#intro{position:fixed;inset:0;z-index:5;overflow:hidden;color:#fff;background:linear-gradient(170deg,#10265c,#2f63c8 55%,#9cc4ee);display:flex;flex-direction:column;justify-content:center;padding:0 6vw}
+#intro p{color:#fff;font-weight:800;font-size:clamp(1.5rem,4vw,2.6rem);line-height:1.45;margin:0;position:relative;opacity:0;animation:up .9s forwards}
+#intro p:nth-of-type(2){animation-delay:.8s}#intro p:nth-of-type(3){animation-delay:1.6s}
+#enter{position:relative;background:none;color:#fff;border-bottom:1px solid #fff;border-radius:0;text-align:right;margin-top:40px;padding:12px 0;opacity:0;animation:up .9s 2.4s forwards}
+.tile{position:absolute;width:clamp(90px,13vw,190px);aspect-ratio:1;border-radius:22px;background:linear-gradient(135deg,#d8ff85,#57c99a);box-shadow:-18px 24px 40px #0a1a4466;animation:drop 1.4s cubic-bezier(.2,.8,.2,1) both}
+.cloud{position:absolute;width:380px;height:110px;border-radius:50%;background:#fff;filter:blur(34px);opacity:.55;animation:drift 14s ease-in-out infinite alternate}
+@keyframes up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes drop{from{opacity:0;transform:translateY(-60vh) rotate(30deg)}}
+@keyframes drift{to{transform:translateX(90px)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
+</style>
 </head>
 <body>
-<div class="wrap">
-<nav><b>착착</b><a href="#how">사용 방법</a></nav>
+<section id="intro">
+<div class="cloud" style="top:12%;right:4%"></div><div class="cloud" style="bottom:10%;left:-4%"></div>
+<div class="tile" style="right:22%;top:14%;transform:rotate(-8deg)"></div>
+<div class="tile" style="right:8%;top:38%;animation-delay:.3s;opacity:.85"></div>
+<div class="tile" style="right:26%;top:62%;animation-delay:.6s;opacity:.7"></div>
+<p>흩어진 내역 1,000줄,</p><p>하나씩 옮기고 계신가요?</p><p>착착이 제자리를 찾아 드릴게요.</p>
+<button id="enter">시작하기 →</button>
+</section>
+<div id="app" hidden><div class="bar"><nav class="in"><b><svg class="ic" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="7" fill="#127a4b"/><path d="M8 10h16v12H8zM8 16h16M14 10v12" fill="none" stroke="#fff" stroke-width="2"/></svg>착착</b><div><a href="#how">사용 방법</a></div></nav></div><div class="wrap">
+
+<div class="tabs" role="tablist"><button role="tab" id="t1" aria-selected="true">정리하기</button><button role="tab" id="t2" aria-selected="false">정확도·검토</button></div>
+<div id="v1">
 <header class="hero">
-<div><h1>뒤섞인 공사 내역,<br>딸깍 한 번에 착착</h1>
-<p>정보통신공사 산출 엑셀을 올리면 동별·공종별로 다시 배열해 드려요. 원본의 열 구성과 셀 서식은 그대로 가져와요.</p><svg viewBox="0 0 420 190" role="img" aria-label="뒤섞인 내역이 공종별로 정리되는 그림"><rect x="5" y="10" width="150" height="170" rx="12" fill="var(--card)" stroke="var(--line)"/><rect x="21" y="30" width="70" height="12" rx="4" fill="var(--main)"/><rect x="21" y="54" width="110" height="12" rx="4" fill="var(--line)"/><rect x="21" y="78" width="90" height="12" rx="4" fill="var(--hi)"/><rect x="21" y="102" width="60" height="12" rx="4" fill="var(--line)"/><rect x="21" y="126" width="115" height="12" rx="4" fill="var(--main)"/><rect x="21" y="150" width="75" height="12" rx="4" fill="var(--hi)"/><path d="M180 95h55m-14-14 14 14-14 14" fill="none" stroke="var(--main)" stroke-width="6"/><rect x="265" y="10" width="150" height="170" rx="12" fill="var(--card)" stroke="var(--line)"/><rect x="281" y="30" width="115" height="12" rx="4" fill="var(--main)"/><rect x="281" y="54" width="100" height="12" rx="4" fill="var(--main)"/><rect x="281" y="78" width="115" height="12" rx="4" fill="var(--hi)"/><rect x="281" y="102" width="95" height="12" rx="4" fill="var(--hi)"/><rect x="281" y="126" width="115" height="12" rx="4" fill="var(--line)"/><rect x="281" y="150" width="80" height="12" rx="4" fill="var(--line)"/></svg></div>
+<div><h1>엑셀만 올리면<span>동별·공종별로 정리</span></h1>
+<p class="lead">원본 열과 셀 서식은 그대로, 순서만 착착</p>
+<div class="item"><b>① 자동 분류</b><h3>배관부터 홈넷까지 한 번에</h3><p>아파트 동을 구분해 공종 순서로 다시 배열해요.</p></div>
+<div class="item"><b>② 검토 리포트</b><h3>다시 볼 행을 알려드려요</h3><p>단위·단가·수량 불일치를 찾고 랜덤포레스트로 분류를 점검해요.</p></div>
+</div>
 <section class="card tool" aria-label="엑셀 정리하기">
 <label>엑셀 파일 (.xlsx)<br><input id="file" type="file" accept=".xlsx"></label>
 <label>홈넷 범위<br><select id="home"><option value="">소프트웨어 및 장비만</option><option value="all">공종이 홈넷인 행 전체</option></select></label>
@@ -55,8 +90,21 @@ footer{color:var(--sub);padding:48px 0 32px;font-size:.9rem}
 <div class="tags"><span>배관공사 (매입·노출)</span><span>배선공사 (세대입선·세대간선)</span><span>트레이공사</span><span>함공사</span><span>기구공사</span><span>기타공사</span><span>홈넷</span></div>
 <h2>알아두세요</h2>
 <p>현재는 아파트 동별 시트만 정리해요. 수식은 계산된 값으로 저장되고, 그림·조건부 서식·인쇄 설정은 옮겨지지 않을 수 있어요. 제출 전에는 원본과 합계를 대조해 주세요.</p>
-<footer>착착 | 바이브 코딩으로 만든 개인 프로젝트</footer>
 </div>
+<div id="v2" hidden>
+<h2>정확도·검토</h2>
+<p id="empty">‘정리하기’ 탭에서 파일을 먼저 정리해 주세요.</p>
+<div id="report" hidden>
+<div class="grid">
+<div class="card">분류 모델 일치율<span class="big" id="acc"></span><p id="base"></p></div>
+<div class="card">검토 항목<span class="big" id="cnt"></span><p id="kinds"></p></div>
+</div>
+<p>일치율은 랜덤포레스트 예측이 현재 분류와 같은 비율이에요. 엑셀의 정확도를 뜻하지는 않아요.</p>
+<div class="card scroll"><table><thead><tr><th>동</th><th>원본 행</th><th>종류</th><th>명칭</th><th>내용</th></tr></thead><tbody id="list"></tbody></table></div>
+</div>
+</div>
+<footer>착착 | 바이브 코딩으로 만든 개인 프로젝트</footer>
+</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
@@ -276,7 +324,25 @@ function review(data) {
 }
 const $ = id => document.getElementById(id);
 let result = null, name = '';
-const reset = () => { result = null; $('save').disabled = true; };
+const reset = () => { result = null; $('save').disabled = true; $('report').hidden = true; $('empty').hidden = false; };
+const tab = n => [1, 2].forEach(i => { $('v' + i).hidden = i !== n; $('t' + i).setAttribute('aria-selected', i === n); });
+$('t1').onclick = () => tab(1);
+$('t2').onclick = () => tab(2);
+$('enter').onclick = () => { $('intro').hidden = true; $('app').hidden = false; scrollTo(0, 0); };
+function show(r) {
+  const c = {};
+  r.found.forEach(f => c[f[2]] = (c[f[2]] || 0) + 1);
+  $('acc').textContent = Math.round(r.accuracy * 100) + '%';
+  $('base').textContent = `품목 ${r.tested}개 교차검증, 가장 많은 분류로만 찍으면 ${Math.round(r.baseline * 100)}%`;
+  $('cnt').textContent = r.found.length + '건';
+  $('kinds').textContent = Object.entries(c).map(([k, n]) => k + ' ' + n).join(', ');
+  $('list').replaceChildren(...r.found.map(f => {
+    const tr = document.createElement('tr');
+    for (const i of [0, 1, 2, 3, 5]) tr.insertCell().textContent = f[i];
+    return tr;
+  }));
+  $('report').hidden = false; $('empty').hidden = true;
+}
 $('file').onchange = $('home').onchange = reset;
 $('run').onclick = async () => {
   reset();
@@ -294,6 +360,7 @@ $('run').onclick = async () => {
     result = await styled(ExcelJS, buf, data);
     name = f.name.replace(/\.xlsx$/i, '') + '_정리본.xlsx';
     $('save').disabled = false;
+    show(data.review);
     const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
     $('msg').textContent = `완료: ${s.dongs}개 동, 물량 ${s.qtyRows}행, 금액 ${s.amtRows}행\n산출금액 합계 ${won(s.amtTotal)}\n재료비+노무비+경비 ${won(s.priced)}\n검산할 행 ${s.check}개\n검토 항목 ${data.review.found.length}건 (검토 시트)\n분류 모델 일치율 ${Math.round(data.review.accuracy * 100)}% (품목 ${data.review.tested}개, 가장 많은 분류로만 찍으면 ${Math.round(data.review.baseline * 100)}%)`;
   } catch (e) { $('msg').textContent = '정리하지 못했어요: ' + e.message; }
